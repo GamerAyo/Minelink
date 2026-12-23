@@ -6,10 +6,13 @@
 <title>MineLink</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
-html,body{margin:0;height:100%;background:#111;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+html,body{margin:0;height:100%;height:100dvh;background:#111;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+#game{touch-action:none;-webkit-touch-callout:none}
 input,select{user-select:text;-webkit-user-select:text;font-size:18px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#fff}
 button{font-size:15px;border-radius:10px;border:1px solid #888;background:#0008;color:#fff;touch-action:none}
-#join{display:flex;flex-direction:column;gap:12px;max-width:340px;margin:auto;height:100%;justify-content:center;padding:16px}
+#join{display:flex;flex-direction:column;gap:10px;max-width:340px;margin:0 auto;height:100%;overflow-y:auto;padding:16px;touch-action:pan-y}
+#join>*{flex:none;margin:0}
+#join h1{margin-top:auto}#join #msg{margin-bottom:auto;min-height:1.4em}
 #join button{padding:14px;background:#2e7d32;font-size:18px}
 #game{position:fixed;inset:0;display:none}
 video{width:100%;height:100%;object-fit:contain;background:#000}
@@ -26,6 +29,17 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #add input,#add select{width:110px;font-size:15px}
 .gui #stick,.gui .b.fixed:not([data-a=inventory]),.gui #bar{display:none}
 .kb #stick,.kb .b.fixed,.kb #bar{display:none}
+#panel{position:absolute;top:56px;right:6px;display:none;flex-direction:column;gap:8px;background:#222e;border:1px solid #888;border-radius:10px;padding:10px;z-index:4;max-height:75%;overflow:auto;touch-action:pan-y}
+#panel input[type=range]{padding:0;vertical-align:middle;touch-action:none}
+#panel #text{width:170px;font-size:15px}
+#stats{position:absolute;top:6px;left:6px;font:12px monospace;pointer-events:none;text-shadow:0 0 3px #000}
+.b{opacity:var(--alpha,1);scale:var(--size,1)}
+#cursor{position:absolute;display:none;width:0;height:0;border-left:14px solid #fff;border-bottom:8px solid transparent;border-top:14px solid #fff;border-right:8px solid transparent;filter:drop-shadow(0 0 2px #000);pointer-events:none;z-index:2}
+#clicks{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:none;gap:6px;z-index:3;white-space:nowrap}
+#clicks button{padding:10px 8px}
+.vm #cursor{display:block}.vm #clicks{display:flex}
+.vm #stick,.vm #bar,.vm .b.fixed{display:none}
+#top{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
 </style>
 </head>
 <body>
@@ -33,8 +47,14 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   <h1>MineLink</h1>
   <input id="name" placeholder="Your name" maxlength="30">
   <input id="code" inputmode="numeric" placeholder="10-digit code" maxlength="12">
+  <select id="quality">
+    <option value="640,30,3">Fast (lowest lag)</option>
+    <option value="960,30,8" selected>Balanced</option>
+    <option value="1280,30,14">Sharp</option>
+    <option value="960,60,14">60 FPS (strong PC and Wi-Fi)</option>
+  </select>
   <button>Connect</button>
-  <p id="msg"></p>
+  <p id="msg">Loading...</p>
 </form>
 <div id="game">
   <video id="video" autoplay playsinline muted></video>
@@ -43,8 +63,21 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   <div id="bar"></div>
   <div id="top">
     <button id="edit">Edit buttons</button><button id="plus" hidden>+ Add</button>
-    <button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
+    <button id="vm">Mouse</button><button id="opts">Settings</button><button id="menu">Menu / Back</button><button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
   </div>
+  <div id="stats"></div>
+  <div id="panel">
+    <label>Look speed <input type="range" id="sens" min="1" max="10" value="4"></label>
+    <label>Button size <input type="range" id="size" min="70" max="150" value="100"></label>
+    <label>Button opacity <input type="range" id="alpha" min="20" max="100" value="100"></label>
+    <label><input type="checkbox" id="tsneak"> Sneak stays on</label>
+    <label><input type="checkbox" id="tmine"> Mine stays on</label>
+    <label><input type="checkbox" id="shift"> Shift-click in inventory</label>
+    <label><input type="checkbox" id="showstats"> Show ping and FPS</label>
+    <div><input id="text" placeholder="Type into selected box" maxlength="60"> <button id="sendtext">Send</button> <button id="erase">Erase</button></div>
+  </div>
+  <div id="cursor"></div>
+  <div id="clicks"><button id="lc">Left click</button><button id="rc">Right click</button><button id="drag">Hold</button><button id="su">Scroll up</button><button id="sd">Scroll down</button></div>
   <div id="add">
     <input id="label" placeholder="Label" maxlength="10">
     <input id="key" placeholder="Press a key" readonly>
@@ -52,6 +85,12 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
     <button id="save">Add</button>
   </div>
 </div>
+<script>
+addEventListener('error',e=>{document.getElementById('msg').textContent='Error: '+(e.message||'a file did not load')},true);
+addEventListener('unhandledrejection',e=>{document.getElementById('msg').textContent='Error: '+(e.reason?.message||e.reason)});
+document.getElementById('join').addEventListener('submit',e=>e.preventDefault());
+setTimeout(()=>{const m=document.getElementById('msg');if(m.textContent==='Loading...')m.textContent='Page did not load fully. Open it in Chrome or Safari and refresh.'},8000);
+</script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
@@ -71,11 +110,27 @@ let pc, dc, node, stopWatch, pinger, gui=false, editing=false, kbm=false;
 $('code').value = location.hash.slice(1).replace(/\D/g,'').slice(0,10);
 $('name').value = store.get('name') || '';
 
-const send = o => { if (dc?.readyState==='open') dc.send(JSON.stringify(o)); };
+const raw = o => { if (dc?.readyState==='open') dc.send(JSON.stringify(o)); };
+let lx=0, ly=0, moveMsg=null, queued=false;
+function flush(){
+  queued=false;
+  if (lx||ly) raw({t:'look',x:lx,y:ly});
+  if (moveMsg) raw(moveMsg);
+  lx=ly=0; moveMsg=null;
+}
+function send(o){
+  if (o.t==='mouse' && $('shift').checked) o.s=1;
+  if (o.t==='look') { lx+=o.x; ly+=o.y; }
+  else if (o.t==='mouse' && (o.p==='move'||o.p==='hover')) moveMsg=o;
+  else { flush(); return raw(o); }
+  if (!queued) { queued=true; requestAnimationFrame(flush); }
+}
 const action = (a,d) => send({t:'a',a,d:d?1:0});
 const key = (k,d) => send({t:'k',k,d:d?1:0});
 
 function end(text){
+  if (typeof release==='function' && dc) release();
+  document.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));
   clearInterval(pinger); stopWatch?.(); stopWatch=null;
   if (node) remove(node).catch(()=>{}); node=null;
   dc=null; pc?.close(); pc=null;
@@ -83,6 +138,7 @@ function end(text){
   $('game').style.display='none'; $('join').style.display='flex'; $('msg').textContent=text;
 }
 
+$('msg').textContent='';
 $('join').onsubmit = async e => {
   e.preventDefault();
   const code = $('code').value.replace(/\D/g,'');
@@ -93,11 +149,13 @@ $('join').onsubmit = async e => {
     const {user} = await signInAnonymously(getAuth(app));
     const me = pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
     me.addTransceiver('video',{direction:'recvonly'});
-    me.ontrack = ev => { $('video').srcObject = ev.streams[0] || new MediaStream([ev.track]); $('video').play().catch(()=>{}); };
+    me.ontrack = ev => { try { ev.receiver.jitterBufferTarget = 0; ev.receiver.playoutDelayHint = 0; } catch {} $('video').srcObject = ev.streams[0] || new MediaStream([ev.track]); $('video').play().catch(()=>{}); };
     dc = me.createDataChannel('input');
     dc.onopen = () => {
       $('join').style.display='none'; $('game').style.display='block';
-      pinger = setInterval(()=>send({t:'ping'}),500);
+      const [w,f] = $('quality').value.split(',').map(Number);
+      send({t:'q',w,f});
+      pinger = setInterval(()=>{ send({t:'ping'}); stats(); },500);
     };
     dc.onmessage = ev => { gui = JSON.parse(ev.data).gui; $('game').classList.toggle('gui',gui); if (gui) document.exitPointerLock?.(); };
     dc.onclose = () => { if (pc===me) end('Disconnected.'); };
@@ -117,20 +175,81 @@ $('join').onsubmit = async e => {
       if (!v) { if (answered) end('You were disconnected by the host.'); return; }
       if (!v.answer || answered) return;
       answered = true;
+      $('msg').textContent='Approved. Connecting...';
+      setTimeout(()=>{ if (pc===me && me.connectionState!=='connected') end('Approved, but the phone could not reach the PC. Put both on the same Wi-Fi and try again.'); },20000);
       if (v.answer==='denied') return end('The host denied your request.');
-      me.setRemoteDescription({type:'answer',sdp:v.answer}).catch(()=>end('Connection failed.'));
+      me.setRemoteDescription({type:'answer',sdp:boost(v.answer,+$('quality').value.split(',')[2])}).catch(()=>end('Connection failed.'));
     });
   } catch (err) {
     end(String(err).includes('PERMISSION') ? 'No game is hosting with that code.' : 'Could not connect: '+err.message);
   }
 };
 $('leave').onclick = () => end('You left.');
-$('full').onclick = () => $('game').requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+$('full').onclick = () => $('game').requestFullscreen?.().then(()=>{ navigator.keyboard?.lock?.().catch(()=>{}); return screen.orientation?.lock?.('landscape'); }).catch(()=>{});
+$('menu').onclick = () => { key('key.keyboard.escape',true); $('menu').blur(); };
+
+// Raise the bitrate limit the PC is allowed to use (Mbps)
+function boost(sdp,mbps){
+  return sdp.replace(/(m=video[^\n]*\n(?:c=[^\n]*\n)?)/,`$1b=AS:${mbps*1000}\r\n`)
+    .replace(/(a=fmtp:\d+ [^\r\n]*)/g,`$1;x-google-start-bitrate=${mbps*500};x-google-max-bitrate=${mbps*1000}`);
+}
+let lastFrames=0, lastAt=0;
+async function stats(){
+  if (!$('showstats').checked || !pc) return $('stats').textContent='';
+  let ping='?', frames=0, at=0;
+  (await pc.getStats()).forEach(s=>{
+    if (s.type==='candidate-pair' && s.nominated && s.currentRoundTripTime!=null) ping=Math.round(s.currentRoundTripTime*1000);
+    if (s.type==='inbound-rtp' && s.kind==='video') { frames=s.framesDecoded; at=s.timestamp; }
+  });
+  const fps = lastAt && at>lastAt ? Math.round((frames-lastFrames)*1000/(at-lastAt)) : 0;
+  lastFrames=frames; lastAt=at;
+  $('stats').textContent=`${ping} ms | ${fps} fps | ${$('video').videoWidth}x${$('video').videoHeight}`;
+}
+
+// Settings panel
+$('opts').onclick = () => $('panel').style.display = $('panel').style.display==='flex'?'none':'flex';
+for (const id of ['sens','size','alpha','tsneak','tmine','shift','showstats','quality']) {
+  const el=$(id), box=el.type==='checkbox', old=store.get('s_'+id);
+  if (old!==null) box ? el.checked=old==='true' : el.value=old;
+  const apply=()=>{
+    store.set('s_'+id, box?el.checked:el.value);
+    $('game').style.setProperty('--size',$('size').value/100);
+    $('game').style.setProperty('--alpha',$('alpha').value/100);
+  };
+  el.addEventListener('input',apply); apply();
+}
+$('tsneak').addEventListener('change',e=>{ if(!e.target.checked) action('sneak',false); });
+$('tmine').addEventListener('change',e=>{ if(!e.target.checked) action('attack',false); });
+$('sendtext').onclick = () => { if ($('text').value) send({t:'text',s:$('text').value}); $('text').value=''; };
+$('erase').onclick = () => send({t:'erase'});
+
+// Controller support
+let pad0={};
+const padMap={0:'jump',1:'sneak',2:'inventory',3:'swap',6:'use',7:'attack',10:'sprint'};
+function gamepad(){
+  requestAnimationFrame(gamepad);
+  const g=[...(navigator.getGamepads?.()||[])].find(Boolean);
+  if (!g || $('game').style.display!=='block') return;
+  const now={}, [ax=0,ay=0,rx=0,ry=0]=g.axes;
+  now.forward=ay<-.35; now.back=ay>.35; now.left=ax<-.35; now.right=ax>.35;
+  for (const [i,a] of Object.entries(padMap)) now[a]=!!g.buttons[i]?.pressed;
+  for (const a in now) if (now[a]!==!!pad0[a]) action(a,now[a]);
+  const l=!!g.buttons[4]?.pressed, r=!!g.buttons[5]?.pressed, m=!!g.buttons[9]?.pressed;
+  if (l&&!pad0.l) send({t:'scroll',v:-1});
+  if (r&&!pad0.r) send({t:'scroll',v:1});
+  if (m&&!pad0.m) key('key.keyboard.escape',true);
+  if (Math.abs(rx)>.12||Math.abs(ry)>.12) send({t:'look',x:rx*+$('sens').value*5,y:ry*+$('sens').value*5});
+  pad0={...now,l,r,m};
+}
+requestAnimationFrame(gamepad);
 
 // Hold buttons
 function hold(el, press){
-  const up = () => { if (el.classList.contains('on')) { el.classList.remove('on'); press(false); } };
-  el.addEventListener('pointerdown', e => { if (editing) return; e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on'); press(true); });
+  const sticky = () => (el.dataset.a==='sneak' && $('tsneak').checked) || (el.dataset.a==='attack' && $('tmine').checked);
+  const up = () => { if (!sticky() && el.classList.contains('on')) { el.classList.remove('on'); press(false); } };
+  el.addEventListener('pointerdown', e => { if (editing) return; e.preventDefault(); el.setPointerCapture(e.pointerId); navigator.vibrate?.(10);
+    if (sticky() && el.classList.contains('on')) { el.classList.remove('on'); press(false); }
+    else { el.classList.add('on'); press(true); } });
   el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); el.addEventListener('lostpointercapture',up);
 }
 function makeButton(text,x,y){
@@ -163,7 +282,7 @@ function keyName(code){
   if (m=/^Key([A-Z])$/.exec(code)) return 'key.keyboard.'+m[1].toLowerCase();
   if (m=/^Digit(\d)$/.exec(code)) return 'key.keyboard.'+m[1];
   if (m=/^F(\d\d?)$/.exec(code)) return 'key.keyboard.f'+m[1];
-  const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[code];
+  const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Minus:'minus',Equal:'equal',Comma:'comma',Period:'period',Slash:'slash'}[code];
   return n ? 'key.keyboard.'+n : null;
 }
 const choices = [...'abcdefghijklmnopqrstuvwxyz0123456789'].concat(['space','left.shift','left.control','tab','f1','f5']);
@@ -190,11 +309,11 @@ function steer(e){
   let x=(e.clientX-r.left-65)/50, y=(e.clientY-r.top-65)/50;
   const len=Math.hypot(x,y); if(len>1){x/=len;y/=len;}
   $('knob').style.transform=`translate(${x*42}px,${y*42}px)`;
-  move('forward',y<-.35); move('back',y>.35); move('left',x<-.35); move('right',x>.35);
+  move('forward',y<-.35); move('back',y>.35); move('left',x<-.35); move('right',x>.35); move('sprint',y<-.95);
 }
 stick.onpointerdown = e => { sid=e.pointerId; stick.setPointerCapture(sid); steer(e); };
 stick.onpointermove = e => { if(e.pointerId===sid) steer(e); };
-stick.onpointerup = stick.onpointercancel = e => { if(e.pointerId!==sid)return; sid=null; $('knob').style.transform=''; ['forward','back','left','right'].forEach(a=>move(a,false)); };
+stick.onpointerup = stick.onpointercancel = e => { if(e.pointerId!==sid)return; sid=null; $('knob').style.transform=''; ['forward','back','left','right','sprint'].forEach(a=>move(a,false)); };
 
 // Touch look, and taps inside inventory screens
 function point(e){
@@ -203,28 +322,68 @@ function point(e){
   return {x:(e.clientX-r.left-(r.width-w)/2)/w, y:(e.clientY-r.top-(r.height-h)/2)/h};
 }
 const pad=$('pad'); let look=null;
+let vm=false, cur={x:.5,y:.5}, finger=null, holding=false;
+function drawCursor(){
+  const v=$('video'), r=v.getBoundingClientRect(), s=Math.min(r.width/(v.videoWidth||16), r.height/(v.videoHeight||9));
+  const w=(v.videoWidth||16)*s, h=(v.videoHeight||9)*s;
+  $('cursor').style.left=r.left+(r.width-w)/2+cur.x*w+'px';
+  $('cursor').style.top=r.top+(r.height-h)/2+cur.y*h+'px';
+}
+const mouse=(p,b=0)=>send({t:'mouse',p,b,...cur});
+const click=b=>{ release(); mouse('down',b); mouse('up',b); };
+function release(){ if(holding){ holding=false; mouse('up'); $('drag').classList.remove('on'); } }
+$('vm').onclick=()=>{ release(); vm=!vm; $('game').classList.toggle('vm',vm); $('vm').textContent=vm?'Mouse: on':'Mouse'; drawCursor(); };
+$('lc').onclick=()=>click(0);
+$('rc').onclick=()=>click(2);
+$('drag').onclick=()=>{ if(holding) return release(); holding=true; mouse('down'); $('drag').classList.add('on'); };
+$('su').onclick=()=>{ mouse('hover'); send({t:'scroll',v:-1}); };
+$('sd').onclick=()=>{ mouse('hover'); send({t:'scroll',v:1}); };
+addEventListener('resize',drawCursor);
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId);
+  if (vm) { finger={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,at:Date.now()}; return; }
   if (gui) return send({t:'mouse',p:'down',b:e.button,...point(e)});
   if (kbm && e.pointerType==='mouse') {
-    if (!document.pointerLockElement) return pad.requestPointerLock();
-    return key(mouseName(e.button),true);
+    if (!document.pointerLockElement) pad.requestPointerLock();
+    return;
   }
   look={id:e.pointerId,x:e.clientX,y:e.clientY};
 };
 pad.onpointermove = e => {
+  if (vm) {
+    if (!finger || e.pointerId!==finger.id) return;
+    const dx=e.clientX-finger.x, dy=e.clientY-finger.y, r=$('video').getBoundingClientRect(), k=+$('sens').value/3;
+    finger.x=e.clientX; finger.y=e.clientY; finger.moved+=Math.abs(dx)+Math.abs(dy);
+    cur={x:Math.max(0,Math.min(1,cur.x+dx*k/r.width)), y:Math.max(0,Math.min(1,cur.y+dy*k/r.height))};
+    drawCursor(); return mouse(holding?'move':'hover');
+  }
   if (gui) return e.buttons && send({t:'mouse',p:'move',...point(e)});
   if (document.pointerLockElement) return send({t:'look',x:e.movementX,y:e.movementY});
-  if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*4,y:(e.clientY-look.y)*4}); look.x=e.clientX; look.y=e.clientY; }
+  if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*+$('sens').value,y:(e.clientY-look.y)*+$('sens').value}); look.x=e.clientX; look.y=e.clientY; }
 };
 pad.onpointerup = pad.onpointercancel = e => {
+  if (vm) {
+    if (!finger || e.pointerId!==finger.id) return;
+    if (e.type==='pointerup' && !holding && finger.moved<10 && Date.now()-finger.at<300) click(0);
+    finger=null; return;
+  }
   if (gui) return send({t:'mouse',p:'up',...point(e)});
-  if (document.pointerLockElement) return key(mouseName(e.button),false);
+  if (document.pointerLockElement) return;
   look=null;
 };
-const mouseName = b => 'key.mouse.'+(b===2?'right':b===1?'middle':'left');
+const mouseName = b => ['left','middle','right'][b];
+for (const type of ['mousedown','mouseup']) addEventListener(type,e=>{
+  if (!document.pointerLockElement || !mouseName(e.button)) return;
+  e.preventDefault(); key('key.mouse.'+mouseName(e.button),type==='mousedown');
+});
+document.addEventListener('pointerlockchange',()=>{
+  if (document.pointerLockElement) return;
+  send({t:'release'});
+  if (kbm && !gui) { key('key.keyboard.escape',true); }
+});
+addEventListener('blur',()=>send({t:'release'}));
 addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('wheel',e=>{ if(kbm) send({t:'scroll',v:Math.sign(e.deltaY)}); },{passive:true});
+addEventListener('wheel',e=>{ if(kbm||gui) send({t:'scroll',v:Math.sign(e.deltaY)}); },{passive:true});
 
 // Physical keyboard
 $('kbm').onclick = () => { kbm=!kbm; $('game').classList.toggle('kb',kbm); $('kbm').textContent=kbm?'Touch controls':'Keyboard/mouse'; $('kbm').blur(); };

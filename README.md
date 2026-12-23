@@ -12,7 +12,10 @@ In a world, type `/minelink` > Start hosting. Scan the QR code or type the code 
 `/minelink` also has Kick and Stop hosting.
 
 ## Limits
+- Settings: quality presets, look speed, button size and opacity, sticky sneak/mine, shift-click, ping/FPS, typing into menu text boxes.
+- Controllers work through the browser. Push the joystick fully forward to sprint.
 - No sound and no typing in chat.
-- The viewer can't use game menus. Clicks work only in inventories, chests, crafting and the death screen.
+- The viewer can use inventories and the main game menus (including deleting worlds). Web links, folder buttons and chat are blocked.
+- Host from the MineLink button on the title screen or pause menu.
 - Custom buttons press keys that are bound under Options > Controls (not F3 combos).
 - Some networks need a TURN relay, which is not included.
