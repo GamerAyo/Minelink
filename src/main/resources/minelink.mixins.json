@@ -1,0 +1,2 @@
+{ "required": true, "package": "minelink.mixin", "compatibilityLevel": "JAVA_25",
+  "client": ["MouseMixin", "MouseAccessor"], "injectors": { "defaultRequire": 1 } }

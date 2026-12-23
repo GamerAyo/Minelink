@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>MineLink</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#111;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+input,select{user-select:text;-webkit-user-select:text;font-size:18px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#fff}
+button{font-size:15px;border-radius:10px;border:1px solid #888;background:#0008;color:#fff;touch-action:none}
+#join{display:flex;flex-direction:column;gap:12px;max-width:340px;margin:auto;height:100%;justify-content:center;padding:16px}
+#join button{padding:14px;background:#2e7d32;font-size:18px}
+#game{position:fixed;inset:0;display:none}
+video{width:100%;height:100%;object-fit:contain;background:#000}
+#pad{position:absolute;inset:0}
+.b{position:absolute;min-width:56px;height:52px;transform:translate(-50%,-50%);padding:0 8px}
+.b.on{background:#fff6}
+#stick{position:absolute;left:24px;bottom:64px;width:130px;height:130px;border-radius:50%;border:2px solid #fff8;background:#0004}
+#knob{position:absolute;left:40px;top:40px;width:46px;height:46px;border-radius:50%;background:#fff8}
+#bar{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:3px}
+#bar button{width:32px;height:36px}
+#top{position:absolute;top:6px;right:6px;display:flex;gap:6px}
+#top button{padding:8px 10px}
+#add{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:#222;border:1px solid #888;border-radius:10px;padding:10px;display:none;gap:8px;z-index:3}
+#add input,#add select{width:110px;font-size:15px}
+.gui #stick,.gui .b.fixed:not([data-a=inventory]),.gui #bar{display:none}
+.kb #stick,.kb .b.fixed,.kb #bar{display:none}
+</style>
+</head>
+<body>
+<form id="join">
+  <h1>MineLink</h1>
+  <input id="name" placeholder="Your name" maxlength="30">
+  <input id="code" inputmode="numeric" placeholder="10-digit code" maxlength="12">
+  <button>Connect</button>
+  <p id="msg"></p>
+</form>
+<div id="game">
+  <video id="video" autoplay playsinline muted></video>
+  <div id="pad"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div id="bar"></div>
+  <div id="top">
+    <button id="edit">Edit buttons</button><button id="plus" hidden>+ Add</button>
+    <button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
+  </div>
+  <div id="add">
+    <input id="label" placeholder="Label" maxlength="10">
+    <input id="key" placeholder="Press a key" readonly>
+    <select id="pick"></select>
+    <button id="save">Add</button>
+  </div>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {getDatabase,ref,set,remove,onValue} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+
+const app = initializeApp({
+  apiKey:"AIzaSyAg5pijno4AFgYmGvwLqWJLpcqpVXw4J64",
+  authDomain:"minelink-fe712.firebaseapp.com",
+  databaseURL:"https://minelink-fe712-default-rtdb.firebaseio.com",
+  projectId:"minelink-fe712",
+  appId:"1:237485970281:web:40c3f7d82519a678fda3f8"
+});
+const $ = id => document.getElementById(id);
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let pc, dc, node, stopWatch, pinger, gui=false, editing=false, kbm=false;
+
+$('code').value = location.hash.slice(1).replace(/\D/g,'').slice(0,10);
+$('name').value = store.get('name') || '';
+
+const send = o => { if (dc?.readyState==='open') dc.send(JSON.stringify(o)); };
+const action = (a,d) => send({t:'a',a,d:d?1:0});
+const key = (k,d) => send({t:'k',k,d:d?1:0});
+
+function end(text){
+  clearInterval(pinger); stopWatch?.(); stopWatch=null;
+  if (node) remove(node).catch(()=>{}); node=null;
+  dc=null; pc?.close(); pc=null;
+  document.exitPointerLock?.();
+  $('game').style.display='none'; $('join').style.display='flex'; $('msg').textContent=text;
+}
+
+$('join').onsubmit = async e => {
+  e.preventDefault();
+  const code = $('code').value.replace(/\D/g,'');
+  if (code.length!==10) return $('msg').textContent='The code has 10 digits.';
+  end('Connecting...');
+  store.set('name',$('name').value);
+  try {
+    const {user} = await signInAnonymously(getAuth(app));
+    const me = pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+    me.addTransceiver('video',{direction:'recvonly'});
+    me.ontrack = ev => { $('video').srcObject = ev.streams[0] || new MediaStream([ev.track]); $('video').play().catch(()=>{}); };
+    dc = me.createDataChannel('input');
+    dc.onopen = () => {
+      $('join').style.display='none'; $('game').style.display='block';
+      pinger = setInterval(()=>send({t:'ping'}),500);
+    };
+    dc.onmessage = ev => { gui = JSON.parse(ev.data).gui; $('game').classList.toggle('gui',gui); if (gui) document.exitPointerLock?.(); };
+    dc.onclose = () => { if (pc===me) end('Disconnected.'); };
+    me.onconnectionstatechange = () => { if (pc===me && me.connectionState==='failed') end('Could not connect directly. Your network may need a relay (TURN) server.'); };
+    await me.setLocalDescription(await me.createOffer());
+    await new Promise(done => {
+      if (me.iceGatheringState==='complete') return done();
+      me.onicegatheringstatechange = () => me.iceGatheringState==='complete' && done();
+      setTimeout(done,4000);
+    });
+    node = ref(getDatabase(app), `rooms/${code}/peers/${user.uid}`);
+    await set(node,{name:$('name').value||'Player',offer:me.localDescription.sdp});
+    $('msg').textContent='Waiting for approval in Minecraft...';
+    let answered=false;
+    stopWatch = onValue(node, snap => {
+      const v = snap.val();
+      if (!v) { if (answered) end('You were disconnected by the host.'); return; }
+      if (!v.answer || answered) return;
+      answered = true;
+      if (v.answer==='denied') return end('The host denied your request.');
+      me.setRemoteDescription({type:'answer',sdp:v.answer}).catch(()=>end('Connection failed.'));
+    });
+  } catch (err) {
+    end(String(err).includes('PERMISSION') ? 'No game is hosting with that code.' : 'Could not connect: '+err.message);
+  }
+};
+$('leave').onclick = () => end('You left.');
+$('full').onclick = () => $('game').requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+
+// Hold buttons
+function hold(el, press){
+  const up = () => { if (el.classList.contains('on')) { el.classList.remove('on'); press(false); } };
+  el.addEventListener('pointerdown', e => { if (editing) return; e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on'); press(true); });
+  el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); el.addEventListener('lostpointercapture',up);
+}
+function makeButton(text,x,y){
+  const b = document.createElement('button');
+  b.className='b'; b.textContent=text; b.style.left=x+'%'; b.style.top=y+'%';
+  $('game').insertBefore(b,$('top'));
+  return b;
+}
+for (const [text,a,x,y] of [['Jump','jump',91,72],['Sneak','sneak',80,82],['Sprint','sprint',91,55],['Mine / Hit','attack',80,62],['Use / Place','use',80,42],['Bag','inventory',91,36],['Drop','drop',8,30]]) {
+  const b = makeButton(text,x,y); b.classList.add('fixed'); b.dataset.a=a; hold(b,d=>action(a,d));
+}
+for (let i=1;i<=9;i++){ const b=document.createElement('button'); b.textContent=i; hold(b,d=>action('slot'+i,d)); $('bar').append(b); }
+
+// Custom buttons
+let custom = []; try { custom = JSON.parse(store.get('buttons')) || []; } catch {}
+const saveCustom = () => store.set('buttons', JSON.stringify(custom));
+function addCustom(c){
+  const b = makeButton(c.label,c.x,c.y); let drag=false, moved=false;
+  hold(b,d=>key(c.key,d));
+  b.addEventListener('pointerdown',e=>{ if(editing){drag=true;moved=false;b.setPointerCapture(e.pointerId);} });
+  b.addEventListener('pointermove',e=>{ if(!drag)return; moved=true; c.x=e.clientX/innerWidth*100; c.y=e.clientY/innerHeight*100; b.style.left=c.x+'%'; b.style.top=c.y+'%'; });
+  b.addEventListener('pointerup',()=>{ if(!drag)return; drag=false;
+    if(!moved && confirm(`Delete "${c.label}"?`)){ custom.splice(custom.indexOf(c),1); b.remove(); }
+    saveCustom(); });
+}
+custom.forEach(addCustom);
+
+function keyName(code){
+  let m;
+  if (m=/^Key([A-Z])$/.exec(code)) return 'key.keyboard.'+m[1].toLowerCase();
+  if (m=/^Digit(\d)$/.exec(code)) return 'key.keyboard.'+m[1];
+  if (m=/^F(\d\d?)$/.exec(code)) return 'key.keyboard.f'+m[1];
+  const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[code];
+  return n ? 'key.keyboard.'+n : null;
+}
+const choices = [...'abcdefghijklmnopqrstuvwxyz0123456789'].concat(['space','left.shift','left.control','tab','f1','f5']);
+$('pick').innerHTML = '<option value="">or choose</option>'+choices.map(c=>`<option value="key.keyboard.${c}">${c}</option>`).join('');
+let chosen='';
+const choose = k => { chosen=k; $('key').value=k.replace('key.keyboard.',''); };
+$('pick').onchange = () => $('pick').value && choose($('pick').value);
+$('key').onkeydown = e => { e.preventDefault(); e.stopPropagation(); const k=keyName(e.code); if(k) choose(k); };
+$('edit').onclick = () => { editing=!editing; $('edit').textContent=editing?'Done':'Edit buttons'; $('plus').hidden=!editing; $('add').style.display='none'; };
+$('plus').onclick = () => $('add').style.display='flex';
+$('save').onclick = () => {
+  if (!chosen) return;
+  const c = {label:$('label').value || $('key').value, key:chosen, x:50, y:45};
+  custom.push(c); saveCustom(); addCustom(c);
+  $('add').style.display='none'; $('label').value=''; choose('');
+};
+
+// Joystick
+const moving = {};
+function move(a,d){ if (!!moving[a]!==d) { moving[a]=d; action(a,d); } }
+const stick = $('stick'); let sid=null;
+function steer(e){
+  const r=stick.getBoundingClientRect();
+  let x=(e.clientX-r.left-65)/50, y=(e.clientY-r.top-65)/50;
+  const len=Math.hypot(x,y); if(len>1){x/=len;y/=len;}
+  $('knob').style.transform=`translate(${x*42}px,${y*42}px)`;
+  move('forward',y<-.35); move('back',y>.35); move('left',x<-.35); move('right',x>.35);
+}
+stick.onpointerdown = e => { sid=e.pointerId; stick.setPointerCapture(sid); steer(e); };
+stick.onpointermove = e => { if(e.pointerId===sid) steer(e); };
+stick.onpointerup = stick.onpointercancel = e => { if(e.pointerId!==sid)return; sid=null; $('knob').style.transform=''; ['forward','back','left','right'].forEach(a=>move(a,false)); };
+
+// Touch look, and taps inside inventory screens
+function point(e){
+  const v=$('video'), r=v.getBoundingClientRect(), s=Math.min(r.width/(v.videoWidth||16), r.height/(v.videoHeight||9));
+  const w=(v.videoWidth||16)*s, h=(v.videoHeight||9)*s;
+  return {x:(e.clientX-r.left-(r.width-w)/2)/w, y:(e.clientY-r.top-(r.height-h)/2)/h};
+}
+const pad=$('pad'); let look=null;
+pad.onpointerdown = e => {
+  pad.setPointerCapture(e.pointerId);
+  if (gui) return send({t:'mouse',p:'down',b:e.button,...point(e)});
+  if (kbm && e.pointerType==='mouse') {
+    if (!document.pointerLockElement) return pad.requestPointerLock();
+    return key(mouseName(e.button),true);
+  }
+  look={id:e.pointerId,x:e.clientX,y:e.clientY};
+};
+pad.onpointermove = e => {
+  if (gui) return e.buttons && send({t:'mouse',p:'move',...point(e)});
+  if (document.pointerLockElement) return send({t:'look',x:e.movementX,y:e.movementY});
+  if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*4,y:(e.clientY-look.y)*4}); look.x=e.clientX; look.y=e.clientY; }
+};
+pad.onpointerup = pad.onpointercancel = e => {
+  if (gui) return send({t:'mouse',p:'up',...point(e)});
+  if (document.pointerLockElement) return key(mouseName(e.button),false);
+  look=null;
+};
+const mouseName = b => 'key.mouse.'+(b===2?'right':b===1?'middle':'left');
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('wheel',e=>{ if(kbm) send({t:'scroll',v:Math.sign(e.deltaY)}); },{passive:true});
+
+// Physical keyboard
+$('kbm').onclick = () => { kbm=!kbm; $('game').classList.toggle('kb',kbm); $('kbm').textContent=kbm?'Touch controls':'Keyboard/mouse'; $('kbm').blur(); };
+for (const type of ['keydown','keyup']) addEventListener(type,e=>{
+  if (e.repeat || $('game').style.display!=='block' || e.target.tagName==='INPUT') return;
+  const k=keyName(e.code); if(!k) return;
+  e.preventDefault(); key(k,type==='keydown');
+});
+</script>
+</body>
+</html>
