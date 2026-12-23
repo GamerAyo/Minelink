@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import java.util.*;
@@ -18,10 +17,10 @@ import java.util.*;
  * Remote clicks only work in inventory-type and death screens, never in menus or chat.
  */
 final class Remote {
-    /** Menus the viewer may click. Anything else (web links, pack or world folders, chat) is blocked. */
-    private static final Set<String> MENUS = Set.of("TitleScreen", "PauseScreen", "DeathScreen", "ConfirmScreen",
-        "SelectWorldScreen", "CreateWorldScreen", "JoinMultiplayerScreen",
-        "OptionsScreen", "VideoSettingsScreen", "SoundOptionsScreen", "ControlsScreen", "KeyBindsScreen");
+    /** Screens that can open web links or folders on the PC. The viewer can only back out of these. */
+    private static final Set<String> BLOCKED = Set.of("ConfirmLinkScreen", "PackSelectionScreen", "EditWorldScreen",
+        "ChatScreen", "TelemetryInfoScreen", "DisconnectedScreen", "MineLinkScreen");
+    private static long lastChat;
 
     private static final Set<InputConstants.Key> held = new HashSet<>();
     private static final Set<KeyMapping> actions = new HashSet<>();
@@ -43,7 +42,10 @@ final class Remote {
     }
 
     private static boolean usable(Screen s) {
-        return s instanceof AbstractContainerScreen<?> || (s != null && MENUS.contains(s.getClass().getSimpleName()));
+        if (s == null) return false;
+        for (Class<?> c = s.getClass(); c != Screen.class; c = c.getSuperclass())
+            if (BLOCKED.contains(c.getSimpleName()) || c.getSimpleName().startsWith("Realms")) return false;
+        return true;
     }
 
     private static KeyMapping action(Minecraft mc, String a) {
@@ -74,6 +76,15 @@ final class Remote {
             Session s = MineLink.session;
             s.maxWidth = (int) Math.max(480, Math.min(1600, m.get("w").getAsDouble()));
             s.fps = (int) Math.max(15, Math.min(60, m.get("f").getAsDouble()));
+            return;
+        }
+        if (type.equals("chat")) {
+            // Sends a message directly, without opening the chat screen. Commands are not allowed.
+            String text = m.get("s").getAsString().replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
+            if (mc.player == null || text.isEmpty() || text.startsWith("/") || text.length() > 256) return;
+            if (System.currentTimeMillis() - lastChat < 1000) return;
+            lastChat = System.currentTimeMillis();
+            mc.player.connection.sendChat(text);
             return;
         }
         Screen screen = mc.gui.screen();

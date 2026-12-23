@@ -47,6 +47,8 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #game.editing #stick{display:block}#game.editing .b{display:block}#game.editing #bar,#game.editing.vm #clicks{display:flex}
 #game .gone{display:none!important}
 .mv{white-space:nowrap}
+#chat{position:absolute;top:56px;left:50%;transform:translateX(-50%);display:none;gap:6px;width:92%;max-width:520px;z-index:6}
+#chattext{flex:1;min-width:0;font-size:16px}#chat button{padding:0 12px}
 </style>
 </head>
 <body>
@@ -70,7 +72,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   <div id="bar"></div>
   <div id="top">
     <button id="edit">Edit buttons</button>
-    <button id="vm">Mouse</button><button id="opts">Settings</button><button id="menu">Menu / Back</button><button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
+    <button id="chatbtn">Chat</button><button id="vm">Mouse</button><button id="opts">Settings</button><button id="menu">Menu / Back</button><button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
   </div>
   <div id="stats"></div>
   <div id="panel">
@@ -86,6 +88,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   <div id="cursor"></div>
   <div id="clicks"><button id="lc">Left click</button><button id="rc">Right click</button><button id="drag">Hold</button><button id="su">Scroll up</button><button id="sd">Scroll down</button></div>
   <div id="editbar"><span>Drag anything. Tap to select.</span><button id="plus">+ Add</button><button id="del">Delete</button><button id="bigger">Bigger</button><button id="smaller">Smaller</button><button id="restore">Restore deleted</button><button id="reset">Reset positions</button><button id="done">Done</button></div>
+  <form id="chat"><input id="chattext" maxlength="256" placeholder="Message" autocomplete="off" enterkeyhint="send"><button>Send</button><button type="button" id="chatclose">Close</button></form>
   <div id="add">
     <input id="label" placeholder="Label" maxlength="10">
     <input id="key" placeholder="Press a key" readonly>
@@ -280,6 +283,21 @@ function keyName(code){
   const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Minus:'minus',Equal:'equal',Comma:'comma',Period:'period',Slash:'slash'}[code];
   return n ? 'key.keyboard.'+n : null;
 }
+// Chat
+const isChat = k => k==='a:chat' || k==='key.keyboard.t';
+function openChat(){ send({t:'release'}); $('chat').style.display='flex'; document.exitPointerLock?.(); $('chattext').focus(); }
+function closeChat(){ $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur(); }
+$('chatbtn').onclick = openChat;
+$('chatclose').onclick = closeChat;
+$('chat').onsubmit = e => {
+  e.preventDefault();
+  const s=$('chattext').value.trim();
+  if (s.startsWith('/')) return alert('Commands are turned off for remote players.');
+  if (s) send({t:'chat',s});
+  closeChat();
+};
+$('chattext').addEventListener('keydown',e=>{ if(e.key==='Escape') closeChat(); e.stopPropagation(); });
+
 // Custom buttons and layout editor
 let custom=[], layout={};
 try { custom = JSON.parse(store.get('buttons')) || []; } catch {}
@@ -301,13 +319,14 @@ movable($('stick'),'stick'); movable($('bar'),'bar'); movable($('clicks'),'click
 function addCustom(c){
   c.id ||= 'c'+Date.now()+Math.random().toString(36).slice(2,6);
   const b=makeButton(c.label,c.x,c.y); b.dataset.custom=1;
-  if (c.key.startsWith('a:')) hold(b,d=>action(c.key.slice(2),d));
+  if (isChat(c.key)) hold(b,d=>{ if(!d) openChat(); });
+  else if (c.key.startsWith('a:')) hold(b,d=>action(c.key.slice(2),d));
   else hold(b,d=>key(c.key,d));
   movable(b,c.id);
 }
 custom.forEach(addCustom); persist();
 
-const acts={jump:'Jump',sneak:'Sneak',sprint:'Sprint',attack:'Mine / Hit',use:'Use / Place',inventory:'Inventory',drop:'Drop',swap:'Swap hands',forward:'Forward',back:'Back',left:'Left',right:'Right'};
+const acts={chat:'Chat',jump:'Jump',sneak:'Sneak',sprint:'Sprint',attack:'Mine / Hit',use:'Use / Place',inventory:'Inventory',drop:'Drop',swap:'Swap hands',forward:'Forward',back:'Back',left:'Left',right:'Right'};
 const keys=[...'abcdefghijklmnopqrstuvwxyz0123456789'].concat(['space','left.shift','left.control','left.alt','tab','enter','escape','f1','f2','f5','f6','f7','f8','f9','f10']);
 const opt=(v,t)=>`<option value="${v}">${t}</option>`;
 $('pick').innerHTML = opt('','Choose what it does')
@@ -356,7 +375,7 @@ $('reset').onclick = () => {
 };
 // While editing, touches move controls instead of pressing them
 $('game').addEventListener('pointerdown',e=>{
-  if (!editing || e.target.closest('#top,#add,#editbar,#panel')) return;
+  if (!editing || e.target.closest('#top,#add,#editbar,#panel,#chat')) return;
   e.preventDefault(); e.stopPropagation();
   const el=e.target.closest('.mv'); select(el);
   if (!el) return;
@@ -435,7 +454,7 @@ pad.onpointermove = e => {
     cur={x:Math.max(0,Math.min(1,cur.x+dx*k/r.width)), y:Math.max(0,Math.min(1,cur.y+dy*k/r.height))};
     drawCursor(); return mouse(holding?'move':'hover');
   }
-  if (gui) return e.buttons && send({t:'mouse',p:'move',...point(e)});
+  if (gui) return (e.buttons || e.pointerType==='mouse') && send({t:'mouse',p:e.buttons?'move':'hover',...point(e)});
   if (document.pointerLockElement) return send({t:'look',x:e.movementX,y:e.movementY});
   if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*+$('sens').value,y:(e.clientY-look.y)*+$('sens').value}); look.x=e.clientX; look.y=e.clientY; }
 };
@@ -468,7 +487,9 @@ $('kbm').onclick = () => { kbm=!kbm; $('game').classList.toggle('kb',kbm); $('kb
 for (const type of ['keydown','keyup']) addEventListener(type,e=>{
   if (e.repeat || $('game').style.display!=='block' || e.target.tagName==='INPUT') return;
   const k=keyName(e.code); if(!k) return;
-  e.preventDefault(); key(k,type==='keydown');
+  e.preventDefault();
+  if (isChat(k)) { if (type==='keyup') openChat(); return; }
+  key(k,type==='keydown');
 });
 </script>
 </body>
