@@ -6,14 +6,17 @@
 <title>MineLink</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
-html,body{margin:0;height:100%;height:100dvh;background:#111;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+:root{color-scheme:dark;--grass:#6fae35;--grass2:#3f7927;--stone:#252a2b;--deep:#151a1b;--edge:#59615d;--text:#edf3e9}
+html,body{margin:0;height:100%;height:100dvh;background:var(--deep);color:var(--text);font-family:system-ui,sans-serif;overflow:hidden}
+body{background-image:linear-gradient(135deg,#202827 25%,transparent 25%),linear-gradient(225deg,#202827 25%,transparent 25%),linear-gradient(45deg,#1a2221 25%,transparent 25%),linear-gradient(315deg,#1a2221 25%,#151a1b 25%);background-size:28px 28px;background-position:14px 0,14px 0,0 0,0 0}
 #game{touch-action:none;-webkit-touch-callout:none}
-input,select{user-select:text;-webkit-user-select:text;font-size:18px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#fff}
-button{font-size:15px;border-radius:10px;border:1px solid #888;background:#0008;color:#fff;touch-action:none}
-#join{display:flex;flex-direction:column;gap:10px;max-width:340px;margin:0 auto;height:100%;overflow-y:auto;padding:16px;touch-action:pan-y}
+input,select{user-select:text;-webkit-user-select:text;font-size:16px;padding:10px;border-radius:3px;border:2px solid #59615d;background:#171c1b;color:#fff;box-shadow:inset 0 2px 0 #ffffff0d}
+button{font-size:14px;font-weight:650;letter-spacing:.15px;border-radius:3px;border:2px solid #202722;border-top-color:#8a9689;border-left-color:#778274;background:linear-gradient(#596b50,#354832);color:#fff;text-shadow:1px 2px #172117;box-shadow:inset 0 -3px #0004,0 2px 5px #0007;touch-action:none}
+button:active{background:linear-gradient(#3f503a,#293a29);border-top-color:#202722;border-left-color:#202722;transform:translateY(1px)}
+#join{display:flex;flex-direction:column;gap:10px;max-width:360px;margin:0 auto;height:100%;overflow-y:auto;padding:20px;touch-action:pan-y;background:#171d1beF;border-left:2px solid #4d5b4a;border-right:2px solid #4d5b4a;box-shadow:0 0 35px #0009}
 #join>*{flex:none;margin:0}
-#join h1{margin-top:auto}#join #msg{margin-bottom:auto;min-height:1.4em}
-#join button{padding:14px;background:#2e7d32;font-size:18px}
+#join h1{margin-top:auto;font-size:32px;letter-spacing:1px;text-shadow:3px 3px #263d22;color:#a8d879}#join #msg{margin-bottom:auto;min-height:1.4em;color:#c5d2c0}
+#join button{padding:14px;background:linear-gradient(#78b747,#477d2e);font-size:18px}
 #game{position:fixed;inset:0;display:none}
 video{width:100%;height:100%;object-fit:contain;background:#000}
 #pad{position:absolute;inset:0}
@@ -25,11 +28,11 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #bar button{width:32px;height:36px}
 #top{position:absolute;top:6px;right:6px;display:flex;gap:6px}
 #top button{padding:8px 10px}
-#add{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:#222;border:1px solid #888;border-radius:10px;padding:10px;display:none;gap:8px;z-index:3}
+#add{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:#1c2422f2;border:2px solid #64735e;border-radius:3px;padding:10px;display:none;gap:8px;z-index:3}
 #add input,#add select{width:110px;font-size:15px}
 .gui #stick,.gui .b.fixed:not([data-a=inventory]),.gui #bar{display:none}
 .kb #stick,.kb .b.fixed,.kb #bar{display:none}
-#panel{position:absolute;top:56px;right:6px;display:none;flex-direction:column;gap:8px;background:#222e;border:1px solid #888;border-radius:10px;padding:10px;z-index:4;max-height:75%;overflow:auto;touch-action:pan-y}
+#panel{position:absolute;top:56px;right:6px;display:none;flex-direction:column;gap:8px;background:#1c2422f2;border:2px solid #64735e;border-radius:3px;padding:12px;z-index:4;max-height:75%;overflow:auto;touch-action:pan-y;box-shadow:0 8px 28px #000a}
 #panel input[type=range]{padding:0;vertical-align:middle;touch-action:none}
 #panel #text{width:170px;font-size:15px}
 #stats{position:absolute;top:6px;left:6px;font:12px monospace;pointer-events:none;text-shadow:0 0 3px #000}
@@ -47,8 +50,8 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #game.editing #stick{display:block}#game.editing .b{display:block}#game.editing #bar,#game.editing.vm #clicks{display:flex}
 #game .gone{display:none!important}
 .mv{white-space:nowrap}
-#chat{position:absolute;top:56px;left:50%;transform:translateX(-50%);display:none;gap:6px;width:92%;max-width:520px;z-index:6}
-#chattext{flex:1;min-width:0;font-size:16px}#chat button{padding:0 12px}
+#chat{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:none;gap:6px;width:92%;max-width:560px;z-index:6;padding:8px;background:#17201eeF;border:2px solid #71846a;box-shadow:0 5px 22px #000b}
+#chattext{flex:1;min-width:0;font-size:16px;border-color:#6c8062}#chat button{padding:0 12px}
 </style>
 </head>
 <body>
@@ -147,7 +150,7 @@ function end(text){
   if (node) remove(node).catch(()=>{}); node=null;
   dc=null; pc?.close(); pc=null;
   document.exitPointerLock?.();
-  $('game').style.display='none'; $('join').style.display='flex'; $('msg').textContent=text;
+  chatOpen=false; $('chat').style.display='none'; $('chattext').value=''; $('game').style.display='none'; $('join').style.display='flex'; $('msg').textContent=text;
 }
 
 $('msg').textContent='';
@@ -283,21 +286,56 @@ function keyName(code){
   const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Minus:'minus',Equal:'equal',Comma:'comma',Period:'period',Slash:'slash'}[code];
   return n ? 'key.keyboard.'+n : null;
 }
-// Chat
+// Chat: one browser input mirrors the exact current draft into Minecraft's ChatScreen.
 const isChat = k => k==='a:chat' || k==='key.keyboard.t';
-function openChat(){ send({t:'release'}); send({t:'chatopen'}); $('chat').style.display='flex'; document.exitPointerLock?.(); $('chattext').focus(); }
-function closeChat(){ send({t:'chatclose'}); $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur(); }
-$('chatbtn').onclick = openChat;
-$('chatclose').onclick = closeChat;
-$('chattext').addEventListener('input',()=>send({t:'chatinput',s:$('chattext').value}));
-$('chat').onsubmit = e => {
+let chatOpen=false, chatSending=false;
+function setChatVisible(open){
+  chatOpen=open;
+  $('chat').style.display=open?'flex':'none';
+  if(open){ $('chattext').focus(); $('chattext').setSelectionRange($('chattext').value.length,$('chattext').value.length); }
+  else $('chattext').blur();
+}
+function openChat(){
+  if(!dc || dc.readyState!=='open') return;
+  if(chatOpen) return $('chattext').focus();
+  send({t:'release'});
+  $('chattext').value='';
+  send({t:'chatopen'});
+  setChatVisible(true);
+  document.exitPointerLock?.();
+}
+function closeChat(){
+  if(!chatOpen) return;
+  send({t:'chatclose'});
+  setChatVisible(false);
+  $('chattext').value='';
+  send({t:'chatinput',s:''});
+}
+$('chatbtn').onclick=openChat;
+$('chatclose').onclick=closeChat;
+$('chattext').addEventListener('input',()=>{
+  if(!chatOpen) return;
+  const value=$('chattext').value.slice(0,256);
+  if(value!==$('chattext').value) $('chattext').value=value;
+  send({t:'chatinput',s:value});
+});
+$('chat').onsubmit=e=>{
   e.preventDefault();
-  const s=$('chattext').value.trim();
-  if (s.startsWith('/')) { $('chattext').value=''; send({t:'chatinput',s:''}); return alert('Commands are turned off for remote players.'); }
-  if (s) send({t:'chatsend',s});
-  $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur();
+  if(!chatOpen || chatSending || !dc || dc.readyState!=='open') return;
+  const value=$('chattext').value.trim();
+  if(!value) return closeChat();
+  if(value.startsWith('/')) { $('msg').textContent='Commands are disabled for remote chat.'; return; }
+  chatSending=true;
+  send({t:'chatsend',s:value});
+  $('chattext').value='';
+  setChatVisible(false);
+  chatOpen=false;
+  setTimeout(()=>{chatSending=false;},250);
 };
-$('chattext').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); closeChat(); } e.stopPropagation(); });
+$('chattext').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeChat();return;}
+  e.stopPropagation();
+});
 
 // Custom buttons and layout editor
 let custom=[], layout={};
