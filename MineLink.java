@@ -80,7 +80,7 @@ public final class MineLink implements ClientModInitializer {
             mc.options.pauseOnLostFocus = false;
             if (System.currentTimeMillis() - Remote.lastSeen > 2000) Remote.release();
             if (System.currentTimeMillis() - lastRenderHook > 500) capture(mc); // fallback
-            if (++ticks % 2 == 0) s.send("{\"gui\":" + (mc.gui.screen() != null) + "}");
+            if (++ticks % 2 == 0) s.send("{\"v\":10,\"gui\":" + (mc.gui.screen() != null) + "}");
         } else if (oldPause != null) {
             mc.options.pauseOnLostFocus = oldPause;
             oldPause = null;

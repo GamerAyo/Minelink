@@ -58,7 +58,10 @@ final class MineLinkScreen extends Screen {
             return;
         }
         if (s.pending != null) {
-            button("Approve", mid - 102, y - 24, 100, s::approve);
+            button("Approve", mid - 102, y - 24, 100, () -> {
+                s.approve();
+                minecraft.execute(this::onClose); // leave this screen so the viewer can click the menus
+            });
             button("Deny", mid + 2, y - 24, 100, s::deny);
         }
         int i = 0, n = s.peers.size();
@@ -94,7 +97,7 @@ final class MineLinkScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         super.extractRenderState(g, mouseX, mouseY, delta);
         Session s = MineLink.session;
-        g.centeredText(font, "MineLink", width / 2, 8, 0xFFFFFFFF);
+        g.centeredText(font, "MineLink v10", width / 2, 8, 0xFFFFFFFF);
         if (s == null) return;
         g.centeredText(font, "Code: " + s.code, width / 2, 22, 0xFF55FF55);
         g.centeredText(font, s.status, width / 2, 34, 0xFFFFFFFF);

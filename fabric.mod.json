@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "minelink",
-  "version": "1.1.0",
+  "version": "10",
   "name": "MineLink",
   "description": "Remote play your own Minecraft from a phone or browser.",
   "environment": "client",

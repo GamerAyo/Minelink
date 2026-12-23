@@ -7,7 +7,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -15,7 +14,7 @@ import java.util.*;
 
 /**
  * Turns viewer messages into Minecraft actions. Nothing here touches the operating system.
- * Remote clicks only work in inventory-type and death screens, never in menus or chat.
+ * Screens that can open web links or folders are blocked.
  */
 final class Remote {
     /** Screens that can open web links or folders on the PC. The viewer can only back out of these. */
@@ -47,6 +46,24 @@ final class Remote {
         for (Class<?> c = s.getClass(); c != Screen.class; c = c.getSuperclass())
             if (BLOCKED.contains(c.getSimpleName()) || c.getSimpleName().startsWith("Realms")) return false;
         return true;
+    }
+
+    private static boolean isChat(Screen s) {
+        return s != null && s.getClass().getSimpleName().equals("ChatScreen");
+    }
+
+    private static void setChatBox(Screen s, String value) {
+        if (!isChat(s)) return;
+        for (var child : s.children())
+            if (child instanceof EditBox box) box.setValue(value);
+    }
+
+    /** Clears the draft first so it doesn't come back next time. */
+    private static void closeChat(Minecraft mc) {
+        Screen s = mc.gui.screen();
+        if (!isChat(s)) return;
+        setChatBox(s, "");
+        s.onClose();
     }
 
     private static KeyMapping action(Minecraft mc, String a) {
@@ -81,28 +98,27 @@ final class Remote {
         }
         if (type.equals("chatopen")) {
             if (mc.player == null) return;
-            mc.gui.setScreen(new ChatScreen(""));
+            if (mc.gui.screen() != null && !isChat(mc.gui.screen())) mc.gui.screen().onClose();
+            if (mc.gui.screen() == null)
+                KeyMapping.click(InputConstants.getKey(mc.options.keyChat.saveString()));
             return;
         }
         if (type.equals("chatinput")) {
-            Screen active = mc.gui.screen();
-            if (active instanceof ChatScreen && active.getFocused() instanceof EditBox box) {
-                String value = m.has("s") ? m.get("s").getAsString() : "";
-                if (value.length() <= 256 && !value.startsWith("/")) box.setValue(value);
-            }
+            String value = m.get("s").getAsString();
+            if (value.length() <= 256 && !value.startsWith("/")) setChatBox(mc.gui.screen(), value);
             return;
         }
         if (type.equals("chatclose")) {
-            if (mc.gui.screen() instanceof ChatScreen chat) chat.onClose();
+            closeChat(mc);
             return;
         }
-        if (type.equals("chatsend") || type.equals("chat")) {
+        if (type.equals("chatsend")) {
             String value = m.get("s").getAsString().replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
             if (mc.player == null || value.isEmpty() || value.startsWith("/") || value.length() > 256) return;
             if (System.currentTimeMillis() - lastChat < 1000) return;
             lastChat = System.currentTimeMillis();
             mc.player.connection.sendChat(value);
-            if (mc.gui.screen() instanceof ChatScreen chat) chat.onClose();
+            closeChat(mc);
             return;
         }
         Screen screen = mc.gui.screen();
@@ -141,7 +157,7 @@ final class Remote {
                 if (!name.matches("key\\.(keyboard|mouse)\\.[a-z0-9.]{1,30}")) return;
                 if (name.equals(mc.options.keyChat.saveString()) || name.equals(mc.options.keyCommand.saveString())) return;
                 if (down && screen != null) {
-                    if (usable(screen) && name.equals(mc.options.keyInventory.saveString())) screen.onClose();
+                    if (usable(screen) && !(screen.getFocused() instanceof EditBox) && name.equals(mc.options.keyInventory.saveString())) screen.onClose();
                     return;
                 }
                 InputConstants.Key key = InputConstants.getKey(name);
@@ -160,6 +176,17 @@ final class Remote {
                 }
             }
             case "mouse" -> {
+                if (screen == null) {
+                    String phase = m.get("p").getAsString();
+                    if (!phase.equals("down") && !phase.equals("up")) return;
+                    int b = m.has("b") ? m.get("b").getAsInt() : 0;
+                    KeyMapping k = b == 2 ? mc.options.keyUse : b == 1 ? mc.options.keyPickItem : mc.options.keyAttack;
+                    boolean press = phase.equals("down");
+                    k.setDown(press);
+                    if (press) { actions.add(k); KeyMapping.click(InputConstants.getKey(k.saveString())); }
+                    else actions.remove(k);
+                    return;
+                }
                 if (!usable(screen)) {
                     button = -1;
                     return;

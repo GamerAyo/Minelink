@@ -52,6 +52,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 .mv{white-space:nowrap}
 #chat{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:none;gap:6px;width:92%;max-width:560px;z-index:6;padding:8px;background:#17201eeF;border:2px solid #71846a;box-shadow:0 5px 22px #000b}
 #chattext{flex:1;min-width:0;font-size:16px;border-color:#6c8062}#chat button{padding:0 12px}
+#old{display:none;position:absolute;top:110px;left:50%;transform:translateX(-50%);background:#a32;padding:8px 12px;border-radius:4px;z-index:7;pointer-events:none;text-align:center}
 </style>
 </head>
 <body>
@@ -78,6 +79,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
     <button id="chatbtn">Chat</button><button id="vm">Mouse</button><button id="opts">Settings</button><button id="menu">Menu / Back</button><button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
   </div>
   <div id="stats"></div>
+  <div id="old">Your PC is running an old MineLink mod. Install minelink-10.jar.</div>
   <div id="panel">
     <label>Look speed <input type="range" id="sens" min="1" max="10" value="4"></label>
     <label>Button size <input type="range" id="size" min="70" max="150" value="100"></label>
@@ -172,7 +174,7 @@ $('join').onsubmit = async e => {
       send({t:'q',w,f});
       pinger = setInterval(()=>{ send({t:'ping'}); stats(); },500);
     };
-    dc.onmessage = ev => { gui = JSON.parse(ev.data).gui; $('game').classList.toggle('gui',gui); if (gui) document.exitPointerLock?.(); };
+    dc.onmessage = ev => { const d=JSON.parse(ev.data); gui=d.gui; $('old').style.display=d.v===10?'none':'block'; $('game').classList.toggle('gui',gui); if (gui) document.exitPointerLock?.(); };
     dc.onclose = () => { if (pc===me) end('Disconnected.'); };
     me.onconnectionstatechange = () => { if (pc===me && me.connectionState==='failed') end('Could not connect directly. Your network may need a relay (TURN) server.'); };
     await me.setLocalDescription(await me.createOffer());
@@ -461,33 +463,29 @@ function drawCursor(){
   $('cursor').style.top=r.top+(r.height-h)/2+cur.y*h+'px';
 }
 const mouse=(p,b=0)=>send({t:'mouse',p,b,...cur});
-const click=b=>{
-  release();
-  if (gui) { mouse('down',b); mouse('up',b); return; }
-  const a=b===2?'use':'attack'; action(a,true); setTimeout(()=>action(a,false),90);
-};
-function release(){ if(holding){ holding=false; mouse('up'); action('attack',false); $('drag').classList.remove('on'); } }
+const click=b=>{ release(); mouse('down',b); setTimeout(()=>mouse('up',b),80); };
+function release(){ if(holding){ holding=false; mouse('up'); $('drag').classList.remove('on'); } }
 $('vm').onclick=()=>{ release(); vm=!vm; $('game').classList.toggle('vm',vm); $('vm').textContent=vm?'Mouse: on':'Mouse'; drawCursor(); };
 $('lc').onclick=()=>click(0);
 $('rc').onclick=()=>click(2);
 // Middle-click is useful for creative inventory pick-block and GUI controls.
 const mcButton=document.createElement('button'); mcButton.textContent='Middle click'; mcButton.onclick=()=>click(1); $('clicks').insertBefore(mcButton,$('drag'));
-$('drag').onclick=()=>{ if(holding) return release(); holding=true; gui ? mouse('down') : action('attack',true); $('drag').classList.add('on'); };
+$('drag').onclick=()=>{ if(holding) return release(); holding=true; mouse('down'); $('drag').classList.add('on'); };
 $('su').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:-1}); };
 $('sd').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:1}); };
 addEventListener('resize',drawCursor);
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId);
-  if (vm) { finger={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,at:Date.now()}; return; }
+  if (vm && e.pointerType!=='mouse') { finger={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,at:Date.now()}; return; }
   if (gui) return send({t:'mouse',p:'down',b:e.button,...point(e)});
-  if (kbm && e.pointerType==='mouse') {
+  if (e.pointerType==='mouse') {
     if (!document.pointerLockElement) pad.requestPointerLock();
     return;
   }
   look={id:e.pointerId,x:e.clientX,y:e.clientY};
 };
 pad.onpointermove = e => {
-  if (vm) {
+  if (vm && e.pointerType!=='mouse') {
     if (!finger || e.pointerId!==finger.id) return;
     const dx=e.clientX-finger.x, dy=e.clientY-finger.y, r=$('video').getBoundingClientRect(), k=+$('sens').value/3;
     finger.x=e.clientX; finger.y=e.clientY; finger.moved+=Math.abs(dx)+Math.abs(dy);
@@ -500,7 +498,7 @@ pad.onpointermove = e => {
   if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*+$('sens').value,y:(e.clientY-look.y)*+$('sens').value}); look.x=e.clientX; look.y=e.clientY; }
 };
 pad.onpointerup = pad.onpointercancel = e => {
-  if (vm) {
+  if (vm && e.pointerType!=='mouse') {
     if (!finger || e.pointerId!==finger.id) return;
     if (e.type==='pointerup' && !holding && finger.moved<10 && Date.now()-finger.at<300) click(0);
     finger=null; return;
@@ -517,16 +515,22 @@ for (const type of ['mousedown','mouseup']) addEventListener(type,e=>{
 document.addEventListener('pointerlockchange',()=>{
   if (document.pointerLockElement) return;
   send({t:'release'});
-  if (kbm && !gui) { key('key.keyboard.escape',true); }
+  if (!gui && !editing && !chatOpen && dc) { key('key.keyboard.escape',true); }
 });
 addEventListener('blur',()=>send({t:'release'}));
 addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('wheel',e=>{ if(kbm||gui) send({t:'scroll',v:Math.sign(e.deltaY)}); },{passive:true});
+addEventListener('wheel',e=>{ if(kbm||gui||document.pointerLockElement) send({t:'scroll',v:Math.sign(e.deltaY)}); },{passive:true});
 
 // Physical keyboard
 $('kbm').onclick = () => { kbm=!kbm; $('game').classList.toggle('kb',kbm); $('kbm').textContent=kbm?'Touch controls':'Keyboard/mouse'; $('kbm').blur(); };
 for (const type of ['keydown','keyup']) addEventListener(type,e=>{
-  if (e.repeat || $('game').style.display!=='block' || e.target.tagName==='INPUT') return;
+  if ((e.repeat && !(gui && e.key==='Backspace')) || $('game').style.display!=='block' || e.target.tagName==='INPUT') return;
+  if (gui && !chatOpen && !e.ctrlKey && !e.metaKey && (e.key.length===1 || e.key==='Backspace')) {
+    e.preventDefault();
+    if (type==='keydown') send(e.key==='Backspace' ? {t:'erase'} : {t:'text',s:e.key});
+    if (type==='keydown') key(keyName(e.code)||'key.keyboard.unknown',true); // lets E still close the inventory
+    return;
+  }
   const k=keyName(e.code); if(!k) return;
   e.preventDefault();
   if (isChat(k)) { if (type==='keyup') openChat(); return; }

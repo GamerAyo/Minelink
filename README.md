@@ -1,12 +1,13 @@
-# MineLink v9
+# MineLink v10
+Remote play your own Minecraft 26.3 (Java, Fabric) from a phone or browser.
 
-MineLink is a Minecraft client-side remote-play streaming mod. v9 keeps the project focused on streaming and remote controls.
+## Update
+Upload all of these files to the main page of the repository (Add file > Upload files > Commit changes).
+Wait for the green check under Actions, download `minelink-mod`, and put `minelink-10.jar` in your mods folder.
+Keep the `.github` folder. The old `src` folder is no longer used.
 
-## v9 changes
-- Minecraft-inspired dark deepslate/grass visual theme for the web controller.
-- Refined connection screen, buttons, settings panel, and floating chat overlay styling.
-- Chat overlay now uses a guarded open/close/send state, mirrors draft edits to the Minecraft chat input, clears stale drafts on close/disconnect, and prevents duplicate submit handling.
-- Existing mouse, keyboard, touch, controller, streaming, and connection features are retained.
+## Play
+Click MineLink on the title screen or pause menu > Start hosting > scan the QR code > Approve.
 
-## Build
-Use the included GitHub Actions workflow. A successful build verifies compilation only; test remote chat, GUI mouse clicks/drags/scrolling, and streaming in a real Minecraft session before treating the release as verified.
+## Limits
+No sound. Commands and screens that open web links or folders are blocked.

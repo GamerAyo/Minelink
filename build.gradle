@@ -1,5 +1,17 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT' }
-version = '1.0'
+version = '10'
+base { archivesName = 'minelink' }
+// All files sit in the main folder of the repository, so uploading them can't miss a subfolder.
+sourceSets {
+    main {
+        java { srcDirs = [] }
+        resources { srcDirs = [] }
+    }
+}
+tasks.named('compileJava') { source fileTree(dir: projectDir, include: '*.java') }
+tasks.named('processResources') {
+    from(projectDir) { include 'fabric.mod.json', 'minelink.mixins.json', 'minelink-site.txt' }
+}
 repositories { mavenCentral() }
 dependencies {
     minecraft 'com.mojang:minecraft:26.3'
