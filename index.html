@@ -37,9 +37,16 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #cursor{position:absolute;display:none;width:0;height:0;border-left:14px solid #fff;border-bottom:8px solid transparent;border-top:14px solid #fff;border-right:8px solid transparent;filter:drop-shadow(0 0 2px #000);pointer-events:none;z-index:2}
 #clicks{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);display:none;gap:6px;z-index:3;white-space:nowrap}
 #clicks button{padding:10px 8px}
-.vm #cursor{display:block}.vm #clicks{display:flex}
-.vm #stick,.vm #bar,.vm .b.fixed{display:none}
+.vm.gui #cursor{display:block}.vm #clicks{display:flex}
+.vm.gui #stick,.vm.gui #bar,.vm.gui .b.fixed{display:none}
 #top{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+#editbar{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);display:none;flex-wrap:wrap;justify-content:center;gap:6px;width:92%;max-width:560px;background:#222e;border:1px solid #888;border-radius:10px;padding:8px;z-index:5;font-size:13px}
+#editbar span{width:100%;text-align:center}#editbar button{padding:8px}
+.editing .mv{outline:1px dashed #ff0;cursor:move;touch-action:none}
+.editing .mv.sel{outline:3px solid #ff0}
+#game.editing #stick{display:block}#game.editing .b{display:block}#game.editing #bar,#game.editing.vm #clicks{display:flex}
+#game .gone{display:none!important}
+.mv{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -62,7 +69,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   <div id="stick"><div id="knob"></div></div>
   <div id="bar"></div>
   <div id="top">
-    <button id="edit">Edit buttons</button><button id="plus" hidden>+ Add</button>
+    <button id="edit">Edit buttons</button>
     <button id="vm">Mouse</button><button id="opts">Settings</button><button id="menu">Menu / Back</button><button id="kbm">Keyboard/mouse</button><button id="full">Full screen</button><button id="leave">Leave</button>
   </div>
   <div id="stats"></div>
@@ -78,6 +85,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
   </div>
   <div id="cursor"></div>
   <div id="clicks"><button id="lc">Left click</button><button id="rc">Right click</button><button id="drag">Hold</button><button id="su">Scroll up</button><button id="sd">Scroll down</button></div>
+  <div id="editbar"><span>Drag anything. Tap to select.</span><button id="plus">+ Add</button><button id="del">Delete</button><button id="bigger">Bigger</button><button id="smaller">Smaller</button><button id="restore">Restore deleted</button><button id="reset">Reset positions</button><button id="done">Done</button></div>
   <div id="add">
     <input id="label" placeholder="Label" maxlength="10">
     <input id="key" placeholder="Press a key" readonly>
@@ -109,6 +117,7 @@ let pc, dc, node, stopWatch, pinger, gui=false, editing=false, kbm=false;
 
 $('code').value = location.hash.slice(1).replace(/\D/g,'').slice(0,10);
 $('name').value = store.get('name') || '';
+if (!$('code').value) $('code').value = store.get('code') || '';
 
 const raw = o => { if (dc?.readyState==='open') dc.send(JSON.stringify(o)); };
 let lx=0, ly=0, moveMsg=null, queued=false;
@@ -144,7 +153,7 @@ $('join').onsubmit = async e => {
   const code = $('code').value.replace(/\D/g,'');
   if (code.length!==10) return $('msg').textContent='The code has 10 digits.';
   end('Connecting...');
-  store.set('name',$('name').value);
+  store.set('name',$('name').value); store.set('code',code);
   try {
     const {user} = await signInAnonymously(getAuth(app));
     const me = pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
@@ -263,20 +272,6 @@ for (const [text,a,x,y] of [['Jump','jump',91,72],['Sneak','sneak',80,82],['Spri
 }
 for (let i=1;i<=9;i++){ const b=document.createElement('button'); b.textContent=i; hold(b,d=>action('slot'+i,d)); $('bar').append(b); }
 
-// Custom buttons
-let custom = []; try { custom = JSON.parse(store.get('buttons')) || []; } catch {}
-const saveCustom = () => store.set('buttons', JSON.stringify(custom));
-function addCustom(c){
-  const b = makeButton(c.label,c.x,c.y); let drag=false, moved=false;
-  hold(b,d=>key(c.key,d));
-  b.addEventListener('pointerdown',e=>{ if(editing){drag=true;moved=false;b.setPointerCapture(e.pointerId);} });
-  b.addEventListener('pointermove',e=>{ if(!drag)return; moved=true; c.x=e.clientX/innerWidth*100; c.y=e.clientY/innerHeight*100; b.style.left=c.x+'%'; b.style.top=c.y+'%'; });
-  b.addEventListener('pointerup',()=>{ if(!drag)return; drag=false;
-    if(!moved && confirm(`Delete "${c.label}"?`)){ custom.splice(custom.indexOf(c),1); b.remove(); }
-    saveCustom(); });
-}
-custom.forEach(addCustom);
-
 function keyName(code){
   let m;
   if (m=/^Key([A-Z])$/.exec(code)) return 'key.keyboard.'+m[1].toLowerCase();
@@ -285,20 +280,98 @@ function keyName(code){
   const n = {Space:'space',ShiftLeft:'left.shift',ShiftRight:'right.shift',ControlLeft:'left.control',ControlRight:'right.control',AltLeft:'left.alt',AltRight:'right.alt',Tab:'tab',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Minus:'minus',Equal:'equal',Comma:'comma',Period:'period',Slash:'slash'}[code];
   return n ? 'key.keyboard.'+n : null;
 }
-const choices = [...'abcdefghijklmnopqrstuvwxyz0123456789'].concat(['space','left.shift','left.control','tab','f1','f5']);
-$('pick').innerHTML = '<option value="">or choose</option>'+choices.map(c=>`<option value="key.keyboard.${c}">${c}</option>`).join('');
+// Custom buttons and layout editor
+let custom=[], layout={};
+try { custom = JSON.parse(store.get('buttons')) || []; } catch {}
+try { layout = JSON.parse(store.get('layout')) || {}; } catch {}
+const persist = () => { store.set('buttons',JSON.stringify(custom)); store.set('layout',JSON.stringify(layout)); };
+let selected=null, moving_el=null;
+
+function place(el){
+  const p=layout[el.dataset.id]||{};
+  if (p.x!=null) Object.assign(el.style,{left:p.x+'%',top:p.y+'%',right:'auto',bottom:'auto',transform:'translate(-50%,-50%)'});
+  else if (!el.dataset.custom) Object.assign(el.style,{left:el.dataset.x||'',top:el.dataset.y||'',right:'',bottom:'',transform:''});
+  el.style.scale = p.s ? String(p.s) : '';
+  el.classList.toggle('gone',!!p.gone);
+}
+function movable(el,id){ el.dataset.id=id; el.dataset.x=el.style.left; el.dataset.y=el.style.top; el.classList.add('mv'); place(el); }
+document.querySelectorAll('.b.fixed').forEach(b=>movable(b,'f_'+b.dataset.a));
+movable($('stick'),'stick'); movable($('bar'),'bar'); movable($('clicks'),'clicks');
+
+function addCustom(c){
+  c.id ||= 'c'+Date.now()+Math.random().toString(36).slice(2,6);
+  const b=makeButton(c.label,c.x,c.y); b.dataset.custom=1;
+  if (c.key.startsWith('a:')) hold(b,d=>action(c.key.slice(2),d));
+  else hold(b,d=>key(c.key,d));
+  movable(b,c.id);
+}
+custom.forEach(addCustom); persist();
+
+const acts={jump:'Jump',sneak:'Sneak',sprint:'Sprint',attack:'Mine / Hit',use:'Use / Place',inventory:'Inventory',drop:'Drop',swap:'Swap hands',forward:'Forward',back:'Back',left:'Left',right:'Right'};
+const keys=[...'abcdefghijklmnopqrstuvwxyz0123456789'].concat(['space','left.shift','left.control','left.alt','tab','enter','escape','f1','f2','f5','f6','f7','f8','f9','f10']);
+const opt=(v,t)=>`<option value="${v}">${t}</option>`;
+$('pick').innerHTML = opt('','Choose what it does')
+  +'<optgroup label="Actions">'+Object.entries(acts).map(([v,t])=>opt('a:'+v,t)).join('')+'</optgroup>'
+  +'<optgroup label="Mouse">'+['left','right','middle'].map(m=>opt('key.mouse.'+m,m+' mouse button')).join('')+'</optgroup>'
+  +'<optgroup label="Keyboard keys">'+keys.map(k=>opt('key.keyboard.'+k,k)).join('')+'</optgroup>';
 let chosen='';
 const choose = k => { chosen=k; $('key').value=k.replace('key.keyboard.',''); };
-$('pick').onchange = () => $('pick').value && choose($('pick').value);
-$('key').onkeydown = e => { e.preventDefault(); e.stopPropagation(); const k=keyName(e.code); if(k) choose(k); };
-$('edit').onclick = () => { editing=!editing; $('edit').textContent=editing?'Done':'Edit buttons'; $('plus').hidden=!editing; $('add').style.display='none'; };
-$('plus').onclick = () => $('add').style.display='flex';
+$('pick').onchange = () => { chosen=$('pick').value; $('key').value=''; };
+$('key').onkeydown = e => { e.preventDefault(); e.stopPropagation(); const k=keyName(e.code); if(k){ choose(k); $('pick').value=''; } };
+
+function select(el){ selected?.classList.remove('sel'); selected=el; el?.classList.add('sel'); }
+function setEditing(on){
+  editing=on; select(null); moving_el=null;
+  if (on) { document.exitPointerLock?.(); send({t:'release'}); document.querySelectorAll('.on').forEach(b=>b.classList.remove('on')); }
+  $('game').classList.toggle('editing',on); $('editbar').style.display=on?'flex':'none'; $('add').style.display='none';
+}
+$('edit').onclick = () => setEditing(!editing);
+$('done').onclick = () => setEditing(false);
+$('plus').onclick = () => $('add').style.display = $('add').style.display==='flex'?'none':'flex';
 $('save').onclick = () => {
-  if (!chosen) return;
-  const c = {label:$('label').value || $('key').value, key:chosen, x:50, y:45};
-  custom.push(c); saveCustom(); addCustom(c);
-  $('add').style.display='none'; $('label').value=''; choose('');
+  if (!chosen) return alert('Choose what the button does first.');
+  const name = $('label').value || acts[chosen.slice(2)] || chosen.split('.').slice(2).join(' ');
+  const c={label:name,key:chosen,x:50,y:45};
+  custom.push(c); addCustom(c); persist();
+  $('add').style.display='none'; $('label').value=''; $('pick').value=''; choose('');
 };
+function change(fn){
+  if (!selected) return;
+  const p=layout[selected.dataset.id] ||= {}; fn(p); place(selected); persist();
+}
+$('bigger').onclick = () => change(p=>p.s=Math.min(2.5,(p.s||1)+.15));
+$('smaller').onclick = () => change(p=>p.s=Math.max(.5,(p.s||1)-.15));
+$('del').onclick = () => {
+  if (!selected) return;
+  const id=selected.dataset.id;
+  if (selected.dataset.custom) { custom=custom.filter(c=>c.id!==id); delete layout[id]; selected.remove(); persist(); }
+  else change(p=>p.gone=true);
+  select(null);
+};
+$('restore').onclick = () => { for (const p of Object.values(layout)) delete p.gone; document.querySelectorAll('.mv').forEach(place); persist(); };
+$('reset').onclick = () => {
+  layout={};
+  custom.forEach(c=>{ layout[c.id]={x:c.x,y:c.y}; });
+  document.querySelectorAll('.mv').forEach(place); persist();
+};
+// While editing, touches move controls instead of pressing them
+$('game').addEventListener('pointerdown',e=>{
+  if (!editing || e.target.closest('#top,#add,#editbar,#panel')) return;
+  e.preventDefault(); e.stopPropagation();
+  const el=e.target.closest('.mv'); select(el);
+  if (!el) return;
+  const r=el.getBoundingClientRect();
+  moving_el={el,id:e.pointerId,dx:e.clientX-(r.left+r.width/2),dy:e.clientY-(r.top+r.height/2),sx:e.clientX,sy:e.clientY,moved:false};
+},true);
+addEventListener('pointermove',e=>{
+  const m=moving_el; if (!m || e.pointerId!==m.id) return;
+  if (!m.moved && Math.hypot(e.clientX-m.sx,e.clientY-m.sy)<6) return;
+  m.moved=true;
+  const p=layout[m.el.dataset.id] ||= {};
+  p.x=Math.max(2,Math.min(98,(e.clientX-m.dx)/innerWidth*100)); p.y=Math.max(4,Math.min(96,(e.clientY-m.dy)/innerHeight*100));
+  place(m.el);
+},true);
+for (const t of ['pointerup','pointercancel']) addEventListener(t,e=>{ if (moving_el && e.pointerId===moving_el.id) { moving_el=null; persist(); } },true);
 
 // Joystick
 const moving = {};
@@ -330,14 +403,18 @@ function drawCursor(){
   $('cursor').style.top=r.top+(r.height-h)/2+cur.y*h+'px';
 }
 const mouse=(p,b=0)=>send({t:'mouse',p,b,...cur});
-const click=b=>{ release(); mouse('down',b); mouse('up',b); };
-function release(){ if(holding){ holding=false; mouse('up'); $('drag').classList.remove('on'); } }
+const click=b=>{
+  release();
+  if (gui) { mouse('down',b); mouse('up',b); return; }
+  const a=b===2?'use':'attack'; action(a,true); setTimeout(()=>action(a,false),90);
+};
+function release(){ if(holding){ holding=false; mouse('up'); action('attack',false); $('drag').classList.remove('on'); } }
 $('vm').onclick=()=>{ release(); vm=!vm; $('game').classList.toggle('vm',vm); $('vm').textContent=vm?'Mouse: on':'Mouse'; drawCursor(); };
 $('lc').onclick=()=>click(0);
 $('rc').onclick=()=>click(2);
-$('drag').onclick=()=>{ if(holding) return release(); holding=true; mouse('down'); $('drag').classList.add('on'); };
-$('su').onclick=()=>{ mouse('hover'); send({t:'scroll',v:-1}); };
-$('sd').onclick=()=>{ mouse('hover'); send({t:'scroll',v:1}); };
+$('drag').onclick=()=>{ if(holding) return release(); holding=true; gui ? mouse('down') : action('attack',true); $('drag').classList.add('on'); };
+$('su').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:-1}); };
+$('sd').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:1}); };
 addEventListener('resize',drawCursor);
 pad.onpointerdown = e => {
   pad.setPointerCapture(e.pointerId);
@@ -354,6 +431,7 @@ pad.onpointermove = e => {
     if (!finger || e.pointerId!==finger.id) return;
     const dx=e.clientX-finger.x, dy=e.clientY-finger.y, r=$('video').getBoundingClientRect(), k=+$('sens').value/3;
     finger.x=e.clientX; finger.y=e.clientY; finger.moved+=Math.abs(dx)+Math.abs(dy);
+    if (!gui) return send({t:'look',x:dx*+$('sens').value,y:dy*+$('sens').value});
     cur={x:Math.max(0,Math.min(1,cur.x+dx*k/r.width)), y:Math.max(0,Math.min(1,cur.y+dy*k/r.height))};
     drawCursor(); return mouse(holding?'move':'hover');
   }

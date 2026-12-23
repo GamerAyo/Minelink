@@ -36,7 +36,7 @@ final class MineLinkScreen extends Screen {
 
     private String snapshot() {
         Session s = MineLink.session;
-        return s == null ? "off" : s.ready + "|" + s.viewer + "|" + (s.pending == null) + "|" + s.status;
+        return s == null ? "off" : s.ready + "|" + s.peers.keySet() + "|" + s.pending + "|" + s.status;
     }
 
     private void button(String label, int x, int y, int w, Runnable run) {
@@ -61,7 +61,16 @@ final class MineLinkScreen extends Screen {
             button("Approve", mid - 102, y - 24, 100, s::approve);
             button("Deny", mid + 2, y - 24, 100, s::deny);
         }
-        if (s.viewer != null) button("Kick " + s.viewer, mid - 75, y - 24, 150, s::kick);
+        int i = 0, n = s.peers.size();
+        for (Session.Peer p : s.peers.values()) {
+            int w = Math.min(100, (width - 8) / Math.max(1, n));
+            button("Kick " + p.name, mid - n * w / 2 + w * i++, y - 48, w - 2, () -> s.kick(p));
+        }
+        button("New code", width - 78, 4, 74, () -> {
+            s.stop();
+            Session.forgetCode();
+            MineLink.session = new Session();
+        });
         button("Stop hosting", mid - 102, y, 100, () -> {
             s.stop();
             MineLink.session = null;
@@ -89,9 +98,9 @@ final class MineLinkScreen extends Screen {
         if (s == null) return;
         g.centeredText(font, "Code: " + s.code, width / 2, 22, 0xFF55FF55);
         g.centeredText(font, s.status, width / 2, 34, 0xFFFFFFFF);
-        if (qr == null || s.viewer != null) return;
+        if (qr == null) return;
         int n = qr.getWidth();
-        int cell = Math.max(1, (height - 104) / n);
+        int cell = Math.max(1, (height - 128) / n);
         int x0 = (width - n * cell) / 2, y0 = 46;
         g.fill(x0, y0, x0 + n * cell, y0 + n * cell, 0xFFFFFFFF);
         for (int i = 0; i < n; i++)

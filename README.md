@@ -9,7 +9,9 @@ Remote play your own Minecraft 26.3 (Java, Fabric, Windows) from a phone or brow
 
 ## Play
 In a world, type `/minelink` > Start hosting. Scan the QR code or type the code on the site, then press Approve.
-`/minelink` also has Kick and Stop hosting.
+`/minelink` also has Kick, New code and Stop hosting.
+Up to 4 approved people can join with one code; they share control of the same player.
+The code stays the same, even after restarting, until you press New code.
 
 ## Limits
 - Settings: quality presets, look speed, button size and opacity, sticky sneak/mine, shift-click, ping/FPS, typing into menu text boxes.

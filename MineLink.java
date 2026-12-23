@@ -37,7 +37,7 @@ public final class MineLink implements ClientModInitializer {
 
     public static boolean remoteActive() {
         Session s = session;
-        return s != null && s.viewer != null;
+        return s != null && !s.peers.isEmpty();
     }
 
     static void say(String text) {
