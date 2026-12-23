@@ -285,18 +285,19 @@ function keyName(code){
 }
 // Chat
 const isChat = k => k==='a:chat' || k==='key.keyboard.t';
-function openChat(){ send({t:'release'}); $('chat').style.display='flex'; document.exitPointerLock?.(); $('chattext').focus(); }
-function closeChat(){ $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur(); }
+function openChat(){ send({t:'release'}); send({t:'chatopen'}); $('chat').style.display='flex'; document.exitPointerLock?.(); $('chattext').focus(); }
+function closeChat(){ send({t:'chatclose'}); $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur(); }
 $('chatbtn').onclick = openChat;
 $('chatclose').onclick = closeChat;
+$('chattext').addEventListener('input',()=>send({t:'chatinput',s:$('chattext').value}));
 $('chat').onsubmit = e => {
   e.preventDefault();
   const s=$('chattext').value.trim();
-  if (s.startsWith('/')) return alert('Commands are turned off for remote players.');
-  if (s) send({t:'chat',s});
-  closeChat();
+  if (s.startsWith('/')) { $('chattext').value=''; send({t:'chatinput',s:''}); return alert('Commands are turned off for remote players.'); }
+  if (s) send({t:'chatsend',s});
+  $('chat').style.display='none'; $('chattext').value=''; $('chattext').blur();
 };
-$('chattext').addEventListener('keydown',e=>{ if(e.key==='Escape') closeChat(); e.stopPropagation(); });
+$('chattext').addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); closeChat(); } e.stopPropagation(); });
 
 // Custom buttons and layout editor
 let custom=[], layout={};
@@ -431,6 +432,8 @@ function release(){ if(holding){ holding=false; mouse('up'); action('attack',fal
 $('vm').onclick=()=>{ release(); vm=!vm; $('game').classList.toggle('vm',vm); $('vm').textContent=vm?'Mouse: on':'Mouse'; drawCursor(); };
 $('lc').onclick=()=>click(0);
 $('rc').onclick=()=>click(2);
+// Middle-click is useful for creative inventory pick-block and GUI controls.
+const mcButton=document.createElement('button'); mcButton.textContent='Middle click'; mcButton.onclick=()=>click(1); $('clicks').insertBefore(mcButton,$('drag'));
 $('drag').onclick=()=>{ if(holding) return release(); holding=true; gui ? mouse('down') : action('attack',true); $('drag').classList.add('on'); };
 $('su').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:-1}); };
 $('sd').onclick=()=>{ if(gui) mouse('hover'); send({t:'scroll',v:1}); };
@@ -454,7 +457,7 @@ pad.onpointermove = e => {
     cur={x:Math.max(0,Math.min(1,cur.x+dx*k/r.width)), y:Math.max(0,Math.min(1,cur.y+dy*k/r.height))};
     drawCursor(); return mouse(holding?'move':'hover');
   }
-  if (gui) return (e.buttons || e.pointerType==='mouse') && send({t:'mouse',p:e.buttons?'move':'hover',...point(e)});
+  if (gui) { if (e.pointerType==='mouse' || e.buttons) send({t:'mouse',p:e.buttons?'move':'hover',b:e.button,...point(e)}); return; }
   if (document.pointerLockElement) return send({t:'look',x:e.movementX,y:e.movementY});
   if (look && e.pointerId===look.id) { send({t:'look',x:(e.clientX-look.x)*+$('sens').value,y:(e.clientY-look.y)*+$('sens').value}); look.x=e.clientX; look.y=e.clientY; }
 };

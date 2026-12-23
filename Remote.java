@@ -7,6 +7,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -78,13 +79,30 @@ final class Remote {
             s.fps = (int) Math.max(15, Math.min(60, m.get("f").getAsDouble()));
             return;
         }
-        if (type.equals("chat")) {
-            // Sends a message directly, without opening the chat screen. Commands are not allowed.
-            String text = m.get("s").getAsString().replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
-            if (mc.player == null || text.isEmpty() || text.startsWith("/") || text.length() > 256) return;
+        if (type.equals("chatopen")) {
+            if (mc.player == null) return;
+            mc.gui.setScreen(new ChatScreen(""));
+            return;
+        }
+        if (type.equals("chatinput")) {
+            Screen active = mc.gui.screen();
+            if (active instanceof ChatScreen && active.getFocused() instanceof EditBox box) {
+                String value = m.has("s") ? m.get("s").getAsString() : "";
+                if (value.length() <= 256 && !value.startsWith("/")) box.setValue(value);
+            }
+            return;
+        }
+        if (type.equals("chatclose")) {
+            if (mc.gui.screen() instanceof ChatScreen chat) chat.onClose();
+            return;
+        }
+        if (type.equals("chatsend") || type.equals("chat")) {
+            String value = m.get("s").getAsString().replaceAll("[\\p{Cntrl}\u00a7]", "").trim();
+            if (mc.player == null || value.isEmpty() || value.startsWith("/") || value.length() > 256) return;
             if (System.currentTimeMillis() - lastChat < 1000) return;
             lastChat = System.currentTimeMillis();
-            mc.player.connection.sendChat(text);
+            mc.player.connection.sendChat(value);
+            if (mc.gui.screen() instanceof ChatScreen chat) chat.onClose();
             return;
         }
         Screen screen = mc.gui.screen();
@@ -142,7 +160,10 @@ final class Remote {
                 }
             }
             case "mouse" -> {
-                if (!usable(screen)) return;
+                if (!usable(screen)) {
+                    button = -1;
+                    return;
+                }
                 var window = mc.getWindow();
                 double fx = Math.max(0, Math.min(1, m.get("x").getAsDouble()));
                 double fy = Math.max(0, Math.min(1, m.get("y").getAsDouble()));
@@ -152,13 +173,30 @@ final class Remote {
                 mouse.minelink$setY(fy * window.getScreenHeight());
                 String phase = m.get("p").getAsString();
                 if (phase.equals("down")) {
-                    button = m.has("b") && m.get("b").getAsInt() == 2 ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT;
+                    int requested = m.has("b") ? m.get("b").getAsInt() : 0;
+                    int next = requested == 1 ? InputConstants.MOUSE_BUTTON_MIDDLE
+                        : requested == 2 ? InputConstants.MOUSE_BUTTON_RIGHT : InputConstants.MOUSE_BUTTON_LEFT;
+                    if (button >= 0) {
+                        screen.mouseReleased(new MouseButtonEvent(lastX, lastY, new MouseButtonInfo(button, mods)));
+                    }
+                    button = next;
+                    screen.mouseMoved(x, y);
                     screen.mouseClicked(new MouseButtonEvent(x, y, new MouseButtonInfo(button, mods)), false);
-                } else if (phase.equals("up") && button >= 0) {
-                    screen.mouseReleased(new MouseButtonEvent(x, y, new MouseButtonInfo(button, mods)));
+                } else if (phase.equals("up")) {
+                    int requested = m.has("b") ? m.get("b").getAsInt() : -1;
+                    int released = requested == 1 ? InputConstants.MOUSE_BUTTON_MIDDLE
+                        : requested == 2 ? InputConstants.MOUSE_BUTTON_RIGHT
+                        : requested == 0 ? InputConstants.MOUSE_BUTTON_LEFT : button;
+                    screen.mouseMoved(x, y);
+                    if (button >= 0 && released == button)
+                        screen.mouseReleased(new MouseButtonEvent(x, y, new MouseButtonInfo(button, mods)));
                     button = -1;
-                } else if (phase.equals("move") && button >= 0) {
-                    screen.mouseDragged(new MouseButtonEvent(x, y, new MouseButtonInfo(button, mods)), x - lastX, y - lastY);
+                } else if (phase.equals("move")) {
+                    screen.mouseMoved(x, y);
+                    if (button >= 0)
+                        screen.mouseDragged(new MouseButtonEvent(x, y, new MouseButtonInfo(button, mods)), x - lastX, y - lastY);
+                } else if (phase.equals("hover")) {
+                    screen.mouseMoved(x, y);
                 }
                 lastX = x;
                 lastY = y;
@@ -176,6 +214,11 @@ final class Remote {
             for (KeyMapping k : actions) k.setDown(false);
             held.clear();
             actions.clear();
+            Minecraft mc = Minecraft.getInstance();
+            Screen screen = mc.gui.screen();
+            if (button >= 0 && usable(screen)) {
+                screen.mouseReleased(new MouseButtonEvent(lastX, lastY, new MouseButtonInfo(button, 0)));
+            }
             button = -1;
         });
     }
